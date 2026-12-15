@@ -1,0 +1,439 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Tantei Recomp",
+  "repo": "bpwhelan/Tantei-Recomp",
+  "games": [
+    {
+      "id": "missingheir",
+      "name": "Famicom Detective Club: The Missing Heir",
+      "args": ["--game=missing-heir"],
+      "inputs": ["missingheir"],
+      "saves": [
+        "{data}/games/missing-heir/MissingHeir_data/save",
+        "{data}/games/missing-heir/MissingHeir.ini"
+      ]
+    },
+    {
+      "id": "girl",
+      "name": "Famicom Detective Club: The Girl Who Stands Behind",
+      "args": ["--game=girl-who-stands-behind"],
+      "inputs": ["girl"],
+      "saves": [
+        "{data}/games/girl-who-stands-behind/GirlWhoStandsBehind_data/save",
+        "{data}/games/girl-who-stands-behind/GirlWhoStandsBehind.ini"
+      ]
+    },
+    {
+      "id": "emio",
+      "name": "Emio – The Smiling Man: Famicom Detective Club",
+      "args": ["--game=emio"],
+      "inputs": ["emio"],
+      "saves": [
+        "{data}/games/emio/Emio_data/save",
+        "{data}/games/emio/Emio.ini"
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "id": "missingheir",
+      "label": "Your game (.nup, extracted exefs/romfs folder, or .xci/.nsp with keys)",
+      "help": "The Missing Heir (Switch, title ID 0100B4500F7AE000). The Japanese double-game cartridge .xci also works.",
+      "role": "game",
+      "formats": [
+        { "type": "file", "extensions": ["nup"] },
+        { "type": "folder" },
+        { "type": "file", "extensions": ["xci", "nsp"], "requires": ["prod"] }
+      ],
+      "check": {
+        "ids": ["0100B4500F7AE000"]
+      }
+    },
+    {
+      "id": "girl",
+      "label": "Your game (.nup, extracted exefs/romfs folder, or .xci/.nsp with keys)",
+      "help": "The Girl Who Stands Behind (Switch, title ID 010078400F7B0000). The Japanese double-game cartridge .xci also works.",
+      "role": "game",
+      "formats": [
+        { "type": "file", "extensions": ["nup"] },
+        { "type": "folder" },
+        { "type": "file", "extensions": ["xci", "nsp"], "requires": ["prod"] }
+      ],
+      "check": {
+        "ids": ["010078400F7B0000", "0100B4500F7AE000"]
+      }
+    },
+    {
+      "id": "emio",
+      "label": "Your game (.nup, extracted exefs/romfs folder, or .xci/.nsp with keys)",
+      "help": "Emio – The Smiling Man: Famicom Detective Club (Switch, title ID 0100A9501759E000).",
+      "role": "game",
+      "formats": [
+        { "type": "file", "extensions": ["nup"] },
+        { "type": "folder" },
+        { "type": "file", "extensions": ["xci", "nsp"], "requires": ["prod"] }
+      ],
+      "check": {
+        "ids": ["0100A9501759E000"]
+      }
+    },
+    {
+      "id": "prod",
+      "label": "Your Switch's prod.keys",
+      "help": "Required only for encrypted .xci or .nsp files. A .nup or extracted dump folder does not need keys.",
+      "role": "key",
+      "formats": [
+        { "type": "file", "extensions": ["keys"] }
+      ]
+    }
+  ],
+  "prepare": {
+    "program": ["Tantei.exe"],
+    "args": [
+      "--root={data}",
+      "prepare",
+      "--missing-heir={input:missingheir}",
+      "--girl={input:girl}",
+      "--emio={input:emio}",
+      "--keys={input:prod}"
+    ],
+    "label": "Building locally from your copy (first run downloads SwitchRecomp, MinGW, and hactool; takes several minutes)"
+  },
+  "start": {
+    "program": ["Tantei.exe"],
+    "args": ["--root={data}", "launch"]
+  },
+  "config": [
+    {
+      "id": "missingheir",
+      "format": "ini",
+      "file": [{ "path": "{data}/games/missing-heir/MissingHeir.ini" }]
+    },
+    {
+      "id": "girl",
+      "format": "ini",
+      "file": [{ "path": "{data}/games/girl-who-stands-behind/GirlWhoStandsBehind.ini" }]
+    },
+    {
+      "id": "emio",
+      "format": "ini",
+      "file": [{ "path": "{data}/games/emio/Emio.ini" }]
+    }
+  ],
+  "groups": [
+    { "id": "Launch" },
+    { "id": "The Missing Heir" },
+    { "id": "The Girl Who Stands Behind" },
+    { "id": "Emio – The Smiling Man" }
+  ],
+  "settings": [
+    {
+      "id": "input_profile",
+      "label": "Control profile",
+      "help": "Choose how mouse, keyboard, and touchscreen inputs behave. An XInput controller works alongside all profiles.",
+      "group": "Launch",
+      "in": "args",
+      "choices": [
+        { "label": "Mouse and keyboard", "args": ["--input=desktop"] },
+        { "label": "Mouse as touchscreen", "args": ["--input=touch"] },
+        { "label": "Controller and classic keys", "args": ["--input=classic"] }
+      ]
+    },
+    {
+      "id": "text_hook",
+      "label": "Stream dialogue over WebSocket",
+      "help": "Serves live UTF-8 dialogue lines on ws://127.0.0.1:6677/ for local text hook clients (supported base builds).",
+      "group": "Launch",
+      "in": "args",
+      "choices": [
+        { "label": "Off", "args": [] },
+        { "label": "On (ws://127.0.0.1:6677/)", "args": ["--text-hook"] }
+      ]
+    },
+    {
+      "id": "mh_language",
+      "label": "Text language",
+      "help": "Must be a language included in your copy of The Missing Heir.",
+      "group": "The Missing Heir",
+      "in": "missingheir",
+      "choices": [
+        { "label": "Japanese", "set": { "Display/language": "0" } },
+        { "label": "English (US)", "set": { "Display/language": "1" } },
+        { "label": "English (UK)", "set": { "Display/language": "12" } },
+        { "label": "Simplified Chinese", "set": { "Display/language": "15" } },
+        { "label": "Traditional Chinese", "set": { "Display/language": "16" } }
+      ],
+      "defaults": { "Display/language": "0" }
+    },
+    {
+      "id": "mh_furigana",
+      "label": "Show furigana",
+      "help": "Display kana readings above kanji in Japanese dialogue (filtered in memory).",
+      "group": "The Missing Heir",
+      "in": "missingheir",
+      "choices": [
+        { "label": "On", "set": { "Display/furigana": "1" } },
+        { "label": "Off", "set": { "Display/furigana": "0" } }
+      ],
+      "defaults": { "Display/furigana": "1" },
+      "when": { "Display/language": "0" }
+    },
+    {
+      "id": "mh_fullscreen",
+      "label": "Window",
+      "help": "F11 toggles fullscreen during play.",
+      "group": "The Missing Heir",
+      "in": "missingheir",
+      "choices": [
+        { "label": "Fullscreen", "set": { "Display/fullscreen": "1" } },
+        { "label": "Windowed", "set": { "Display/fullscreen": "0" } }
+      ],
+      "defaults": { "Display/fullscreen": "1" }
+    },
+    {
+      "id": "mh_docked",
+      "label": "Console mode",
+      "help": "Docked runs at native 1080p internal resolution; handheld runs at 720p.",
+      "group": "The Missing Heir",
+      "in": "missingheir",
+      "choices": [
+        { "label": "Docked (1080p)", "set": { "Display/docked": "1" } },
+        { "label": "Handheld (720p)", "set": { "Display/docked": "0" } }
+      ],
+      "defaults": { "Display/docked": "1" }
+    },
+    {
+      "id": "mh_renderer",
+      "label": "Renderer",
+      "help": "Vulkan prevents brief artwork flashes during dialogue. OpenGL is the fallback.",
+      "group": "The Missing Heir",
+      "in": "missingheir",
+      "choices": [
+        { "label": "Vulkan", "set": { "Graphics/renderer": "vulkan_native" } },
+        { "label": "OpenGL", "set": { "Graphics/renderer": "opengl" } }
+      ],
+      "defaults": { "Graphics/renderer": "vulkan_native" },
+      "advanced": true
+    },
+    {
+      "id": "mh_scaling",
+      "label": "Upscaling filter",
+      "help": "AMD FSR 1 sharpens and upscales frames above internal resolution on Vulkan.",
+      "group": "The Missing Heir",
+      "in": "missingheir",
+      "choices": [
+        { "label": "AMD FSR 1", "set": { "Graphics/scaling_filter": "fsr" } },
+        { "label": "Bilinear", "set": { "Graphics/scaling_filter": "bilinear" } }
+      ],
+      "defaults": { "Graphics/scaling_filter": "fsr" },
+      "when": { "Graphics/renderer": "vulkan_native" },
+      "advanced": true
+    },
+    {
+      "id": "mh_fsr_sharp",
+      "label": "FSR sharpening",
+      "help": "Sharpening strength (0–100) for AMD FSR 1.",
+      "group": "The Missing Heir",
+      "in": "missingheir",
+      "slider": { "key": "Graphics/fsr_sharpening", "min": 0, "max": 100, "step": 5, "format": "%d" },
+      "defaults": { "Graphics/fsr_sharpening": "100" },
+      "when": { "Graphics/renderer": "vulkan_native", "Graphics/scaling_filter": "fsr" },
+      "advanced": true
+    },
+    {
+      "id": "girl_language",
+      "label": "Text language",
+      "help": "Must be a language included in your copy of The Girl Who Stands Behind.",
+      "group": "The Girl Who Stands Behind",
+      "in": "girl",
+      "choices": [
+        { "label": "Japanese", "set": { "Display/language": "0" } },
+        { "label": "English (US)", "set": { "Display/language": "1" } },
+        { "label": "English (UK)", "set": { "Display/language": "12" } },
+        { "label": "Simplified Chinese", "set": { "Display/language": "15" } },
+        { "label": "Traditional Chinese", "set": { "Display/language": "16" } }
+      ],
+      "defaults": { "Display/language": "0" }
+    },
+    {
+      "id": "girl_furigana",
+      "label": "Show furigana",
+      "help": "Display kana readings above kanji in Japanese dialogue (filtered in memory).",
+      "group": "The Girl Who Stands Behind",
+      "in": "girl",
+      "choices": [
+        { "label": "On", "set": { "Display/furigana": "1" } },
+        { "label": "Off", "set": { "Display/furigana": "0" } }
+      ],
+      "defaults": { "Display/furigana": "1" },
+      "when": { "Display/language": "0" }
+    },
+    {
+      "id": "girl_fullscreen",
+      "label": "Window",
+      "help": "F11 toggles fullscreen during play.",
+      "group": "The Girl Who Stands Behind",
+      "in": "girl",
+      "choices": [
+        { "label": "Fullscreen", "set": { "Display/fullscreen": "1" } },
+        { "label": "Windowed", "set": { "Display/fullscreen": "0" } }
+      ],
+      "defaults": { "Display/fullscreen": "1" }
+    },
+    {
+      "id": "girl_docked",
+      "label": "Console mode",
+      "help": "Docked runs at native 1080p internal resolution; handheld runs at 720p.",
+      "group": "The Girl Who Stands Behind",
+      "in": "girl",
+      "choices": [
+        { "label": "Docked (1080p)", "set": { "Display/docked": "1" } },
+        { "label": "Handheld (720p)", "set": { "Display/docked": "0" } }
+      ],
+      "defaults": { "Display/docked": "1" }
+    },
+    {
+      "id": "girl_renderer",
+      "label": "Renderer",
+      "help": "Vulkan prevents brief artwork flashes during dialogue. OpenGL is the fallback.",
+      "group": "The Girl Who Stands Behind",
+      "in": "girl",
+      "choices": [
+        { "label": "Vulkan", "set": { "Graphics/renderer": "vulkan_native" } },
+        { "label": "OpenGL", "set": { "Graphics/renderer": "opengl" } }
+      ],
+      "defaults": { "Graphics/renderer": "vulkan_native" },
+      "advanced": true
+    },
+    {
+      "id": "girl_scaling",
+      "label": "Upscaling filter",
+      "help": "AMD FSR 1 sharpens and upscales frames above internal resolution on Vulkan.",
+      "group": "The Girl Who Stands Behind",
+      "in": "girl",
+      "choices": [
+        { "label": "AMD FSR 1", "set": { "Graphics/scaling_filter": "fsr" } },
+        { "label": "Bilinear", "set": { "Graphics/scaling_filter": "bilinear" } }
+      ],
+      "defaults": { "Graphics/scaling_filter": "fsr" },
+      "when": { "Graphics/renderer": "vulkan_native" },
+      "advanced": true
+    },
+    {
+      "id": "girl_fsr_sharp",
+      "label": "FSR sharpening",
+      "help": "Sharpening strength (0–100) for AMD FSR 1.",
+      "group": "The Girl Who Stands Behind",
+      "in": "girl",
+      "slider": { "key": "Graphics/fsr_sharpening", "min": 0, "max": 100, "step": 5, "format": "%d" },
+      "defaults": { "Graphics/fsr_sharpening": "100" },
+      "when": { "Graphics/renderer": "vulkan_native", "Graphics/scaling_filter": "fsr" },
+      "advanced": true
+    },
+    {
+      "id": "emio_language",
+      "label": "Text language",
+      "help": "Dialogue and interface language for Emio – The Smiling Man.",
+      "group": "Emio – The Smiling Man",
+      "in": "emio",
+      "choices": [
+        { "label": "Japanese", "set": { "Display/language": "0" } },
+        { "label": "English (US)", "set": { "Display/language": "1" } },
+        { "label": "English (UK)", "set": { "Display/language": "12" } },
+        { "label": "Simplified Chinese", "set": { "Display/language": "15" } },
+        { "label": "Traditional Chinese", "set": { "Display/language": "16" } },
+        { "label": "Korean", "set": { "Display/language": "7" } },
+        { "label": "French (France)", "set": { "Display/language": "2" } },
+        { "label": "French (Canada)", "set": { "Display/language": "13" } },
+        { "label": "Spanish (Spain)", "set": { "Display/language": "5" } },
+        { "label": "Spanish (Latin America)", "set": { "Display/language": "14" } },
+        { "label": "German", "set": { "Display/language": "3" } },
+        { "label": "Italian", "set": { "Display/language": "4" } }
+      ],
+      "defaults": { "Display/language": "0" }
+    },
+    {
+      "id": "emio_fullscreen",
+      "label": "Window",
+      "help": "F11 toggles fullscreen during play.",
+      "group": "Emio – The Smiling Man",
+      "in": "emio",
+      "choices": [
+        { "label": "Fullscreen", "set": { "Display/fullscreen": "1" } },
+        { "label": "Windowed", "set": { "Display/fullscreen": "0" } }
+      ],
+      "defaults": { "Display/fullscreen": "1" }
+    },
+    {
+      "id": "emio_docked",
+      "label": "Console mode",
+      "help": "Docked runs at native 1080p internal resolution; handheld runs at 720p.",
+      "group": "Emio – The Smiling Man",
+      "in": "emio",
+      "choices": [
+        { "label": "Docked (1080p)", "set": { "Display/docked": "1" } },
+        { "label": "Handheld (720p)", "set": { "Display/docked": "0" } }
+      ],
+      "defaults": { "Display/docked": "1" }
+    },
+    {
+      "id": "emio_renderer",
+      "label": "Renderer",
+      "help": "Vulkan prevents brief artwork flashes during dialogue. OpenGL is the fallback.",
+      "group": "Emio – The Smiling Man",
+      "in": "emio",
+      "choices": [
+        { "label": "Vulkan", "set": { "Graphics/renderer": "vulkan_native" } },
+        { "label": "OpenGL", "set": { "Graphics/renderer": "opengl" } }
+      ],
+      "defaults": { "Graphics/renderer": "vulkan_native" },
+      "advanced": true
+    },
+    {
+      "id": "emio_scaling",
+      "label": "Upscaling filter",
+      "help": "AMD FSR 1 sharpens and upscales frames above internal resolution on Vulkan.",
+      "group": "Emio – The Smiling Man",
+      "in": "emio",
+      "choices": [
+        { "label": "AMD FSR 1", "set": { "Graphics/scaling_filter": "fsr" } },
+        { "label": "Bilinear", "set": { "Graphics/scaling_filter": "bilinear" } }
+      ],
+      "defaults": { "Graphics/scaling_filter": "fsr" },
+      "when": { "Graphics/renderer": "vulkan_native" },
+      "advanced": true
+    },
+    {
+      "id": "emio_fsr_sharp",
+      "label": "FSR sharpening",
+      "help": "Sharpening strength (0–100) for AMD FSR 1.",
+      "group": "Emio – The Smiling Man",
+      "in": "emio",
+      "slider": { "key": "Graphics/fsr_sharpening", "min": 0, "max": 100, "step": 5, "format": "%d" },
+      "defaults": { "Graphics/fsr_sharpening": "100" },
+      "when": { "Graphics/renderer": "vulkan_native", "Graphics/scaling_filter": "fsr" },
+      "advanced": true
+    }
+  ],
+  "folders": {
+    "logs": [{ "path": "{data}/logs" }]
+  },
+  "actions": [
+    {
+      "id": "logs",
+      "label": "Open Logs Folder",
+      "help": "Runtime and build logs from your recent sessions.",
+      "open": "logs"
+    }
+  ],
+  "system": {
+    "windows": {
+      "version": "10",
+      "graphics": {
+        "vulkan": "1.3",
+        "opengl": "4.3"
+      }
+    }
+  }
+}

@@ -1,0 +1,17 @@
+/0100*/
+/build/
+/target/
+/Tantei.exe
+__pycache__/
+*.pyc
+*.keys
+*.xci
+*.nsp
+*.nup
+*.xcz
+*.nsz
+*.nca
+*.tik
+*.cert
+*.log
+*.tmp

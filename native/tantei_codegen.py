@@ -1,0 +1,110 @@
+"""Build-time optimizations for the profiled image decoders in the supported NSOs."""
+import pathlib
+import re
+
+
+def tantei_image_call(game, text, header):
+    # Only replace the call made by the memory-backed texture loader. Other
+    # decoder clients can request different layouts or extra metadata.
+    sites = {
+        "MissingHeir": [(0x80D8D18, 0x80D8410, '0,0')],
+        "GirlWhoStandsBehind": [(0x80D5C98, 0x80D5390, '0,0')],
+        "Emio": [(0x80E6524, 0x8118060, '1,RD32(c->x[29]+24)'),
+                 (0x80E4EE8, 0x80E5950, '2,0')],
+    }[game]
+    edited = text
+    for ret, decoder, layout in sites:
+        call = 'c->x[30]=%d; F_%X(c,%d);' % (ret, decoder, decoder)
+        fast = 'c->x[30]=%d; tantei_pixels(c,F_%X,%d,%s);' % (ret, decoder, decoder, layout)
+        edited = edited.replace(call, fast, 1)
+    # Emio clears two 2 MiB draw lists every loading frame. The main NSO imports
+    # libc memset through this PLT slot. Keep the guest path for another binding.
+    if game == 'Emio':
+        for ret in (0x80E9234, 0x80E924C):
+            call = 'c->x[30]=%d; F_8219550(c,136418640);' % ret
+            clear = ('c->x[30]=%d; if (RD64(0x8611538)==0x14b4ae10) { '
+                     'memset(M+c->x[0],0,2097120); c->pc=c->x[30]; '
+                     '} else F_8219550(c,136418640);' % ret)
+            edited = edited.replace(call, clear, 1)
+    return header + '\n' + edited if edited != text else text
+
+
+# These libpng and zlib leaves only update integer registers, flags and guest memory.
+# The guest image and the emulated register file occupy separate allocations. Keeping
+# their pointers distinct lets GCC keep loop counters in registers across guest stores.
+_png_leaves = {
+    "GirlWhoStandsBehind": {0x8122520, 0x81225C0, 0x8122630, 0x81226D0, 0x8122750,
+                            0x81278E0, 0x8127B60, 0x8127CA0, 0x81280F0, 0x812AB70},
+    "MissingHeir": {0x81255A0, 0x8125640, 0x81256B0, 0x8125750, 0x81257D0,
+                    0x812A950, 0x812ABD0, 0x812AD10, 0x812B160, 0x812DBE0},
+}
+
+
+# List traversal, shutdown traversal, removal, and insertion respectively.
+# Leave the guest's audio event wait and renderer update outside the lock.
+_voice_lists = {
+    0x808CB20: (0x808CB9C, 0x808CBBC),
+    0x808DF40: (0x808DF60, 0x808DF90),
+    0x808EAB0: (0x808EAE8, 0x808EB64),
+    0x808EC00: (0x808ECC4, 0x808ED78),
+}
+
+
+def tantei_remake_function(game, pc, source):
+    offset = 0x3080 if game == 'MissingHeir' else 0
+    if pc - offset in _voice_lists:
+        start, end = (a + offset for a in _voice_lists[pc - offset])
+        guard = (' extern void tantei_voices_enter(int*), tantei_voices_leave(int*);\n'
+                 ' int held __attribute__((cleanup(tantei_voices_leave))) = 0;\n'
+                 ' if (e > %#x && e < %#x) tantei_voices_enter(&held);\n' % (start, end))
+        for label, action in [(start, 'enter'), (end, 'leave')]:
+            marker = '\nL_%X:\n' % label
+            if source.count(marker) != 1:
+                raise ValueError('Missing voice-list boundary at %#x' % label)
+            source = source.replace(marker, marker + ' tantei_voices_%s(&held);\n' % action)
+        return source.replace(' u8* const M=c->mem;\n', ' u8* const M=c->mem;\n' + guard, 1)
+    if pc not in _png_leaves.get(game, ()):
+        return source
+    # SWR_FN is the compiler's own ABI-compatible prologue for non-aliasing CPU
+    # and memory arguments. These leaf routines have no calls into the guest.
+    prologue = 'void F_%X(CPU* RESTRICT c, u64 e){\n u8* const M=c->mem;' % pc
+    if not source.startswith(prologue):
+        return source
+    return ('#pragma GCC push_options\n#pragma GCC optimize ("O3")\n' +
+            source.replace(prologue, 'SWR_FN(F_%X)' % pc, 1) + '\n#pragma GCC pop_options')
+
+def tantei_simd_helpers(runtime, words):
+    # Specialize the existing ARM operations for the instruction shapes in Emio's
+    # WebP decoder. Register indices remain dynamic and the original dispatcher
+    # handles every other shape, including opcodes beyond the profiled routines.
+    src = (pathlib.Path(runtime) / 'cpu_helpers.c').read_text(encoding='utf-8')
+    families = re.compile(r'if\(\(w&(0x[0-9A-F]+)u\)==(0x[0-9A-F]+)u\) return (simd_\w+)\(c,w,0\);')
+    specialized = 0
+    for branch in list(families.finditer(src)):
+        mask, value, name = branch.groups()
+        if name not in {'simd_3same', 'simd_3diff', 'simd_shimm', 'simd_elem', 'simd_2misc'}:
+            continue
+        mask, value = int(mask, 16), int(value, 16)
+        regs = 0x1f03ff if name in ('simd_3same', 'simd_3diff') else 0x3ff
+        keys = sorted({w & ~regs for w in words if w & mask == value})
+        if not keys:
+            continue
+        src = src.replace('static int ' + name + '(', 'SWR_INLINE int ' + name + '(')
+        cases = ['case %#xu: return %s(c,(w & %#xu) | %#xu,0);' % (k, name, regs, k) for k in keys]
+        # ARM encoding classes overlap. Keep each switch at its original dispatch priority.
+        src = src.replace(branch[0], 'if ((w & %#xu) == %#xu) { switch(w & %#xu){\n%s\n'
+                          'default: return %s(c,w,0);\n} }' %
+                          (mask, value, 0xffffffff ^ regs, '\n'.join(cases), name))
+        specialized += 1
+    if not specialized:
+        raise ValueError('Unexpected SIMD dispatcher in pinned compiler')
+    return ('#pragma GCC push_options\n#pragma GCC optimize ("O3")\n' +
+            src + '\n#pragma GCC pop_options')
+
+
+def tantei_module_helpers(runtime, prog):
+    words = {prog.word(a) for f in prog.funcs.values()
+             if 0x8125000 <= f.start < 0x8132000 or f.start == 0x81617C0
+             for a in f.addrs}
+    return tantei_simd_helpers(runtime, words)
+

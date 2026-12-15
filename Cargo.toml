@@ -1,0 +1,25 @@
+[package]
+name = "tantei"
+version = "0.2.0"
+edition = "2024"
+description = "Famicom Detective Club native build and play launcher"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+eframe = { version = "0.33", default-features = false, features = ["default_fonts", "glow"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+rfd = "0.18"
+ruzstd = "0.8"
+serde_json = "1"
+sha2 = "0.10"
+tempfile = "3"
+futures-util = { version = "0.3", features = ["sink"] }
+tokio = { version = "1", features = ["macros", "net", "rt", "sync", "time"] }
+tokio-tungstenite = "0.30"
+
+[build-dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[profile.release]
+strip = true

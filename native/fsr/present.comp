@@ -1,0 +1,54 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+// Both passes use AMD's FP32 reference filter. All coordinates are local to
+// the cropped game picture so the black bars never enter the filter kernel.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = 0) uniform sampler2D source;
+layout(binding = 1, rgba16f) uniform writeonly image2D outputImage;
+layout(push_constant) uniform Options {
+    float sharpeningStops;
+    uint srgb;
+} options;
+
+#define A_GPU 1
+#define A_GLSL 1
+#include "ffx_a.h"
+
+#ifdef EASU
+#define FSR_EASU_F 1
+vec4 FsrEasuRF(vec2 p) { return textureGather(source, p, 0); }
+vec4 FsrEasuGF(vec2 p) { return textureGather(source, p, 1); }
+vec4 FsrEasuBF(vec2 p) { return textureGather(source, p, 2); }
+#else
+#define FSR_RCAS_F 1
+vec4 FsrRcasLoadF(ivec2 p) {
+    return texelFetch(source, clamp(p, ivec2(0), textureSize(source, 0) - 1), 0);
+}
+void FsrRcasInputF(inout float r, inout float g, inout float b) {}
+#endif
+#include "ffx_fsr1.h"
+
+void main() {
+    uvec2 p = gl_GlobalInvocationID.xy;
+    ivec2 size = imageSize(outputImage);
+    if (any(greaterThanEqual(p, uvec2(size)))) return;
+    vec3 rgb;
+#ifdef EASU
+    vec2 inputSize = vec2(textureSize(source, 0));
+    uvec4 c0, c1, c2, c3;
+    FsrEasuCon(c0, c1, c2, c3, inputSize.x, inputSize.y, inputSize.x, inputSize.y,
+               float(size.x), float(size.y));
+    FsrEasuF(rgb, p, c0, c1, c2, c3);
+#else
+    uvec4 c0;
+    FsrRcasCon(c0, options.sharpeningStops);
+    FsrRcasF(rgb.r, rgb.g, rgb.b, p, c0);
+    if (options.srgb != 0) {
+        // The final Vulkan blit encodes sRGB again when its destination is sRGB.
+        rgb = mix(pow((max(rgb, 0.0) + 0.055) / 1.055, vec3(2.4)), rgb / 12.92,
+                  lessThanEqual(rgb, vec3(0.04045)));
+    }
+#endif
+    imageStore(outputImage, ivec2(p), vec4(rgb, 1.0));
+}
