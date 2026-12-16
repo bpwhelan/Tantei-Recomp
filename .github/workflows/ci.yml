@@ -20,7 +20,7 @@ jobs:
         shell: pwsh
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install stable Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -43,7 +43,7 @@ jobs:
         run: ./scripts/package.ps1 -Output build/Tantei-Recomp-Windows-x64.zip
 
       - name: Set up Python for manifest & ZIP verification
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -53,7 +53,7 @@ jobs:
           python ./scripts/verify_release.py ./recomplauncher.json --zip ./build/Tantei-Recomp-Windows-x64.zip
 
       - name: Upload portable ZIP artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Tantei-Recomp-Windows-x64
           path: build/Tantei-Recomp-Windows-x64.zip

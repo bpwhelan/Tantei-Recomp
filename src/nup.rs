@@ -262,8 +262,8 @@ fn parse_nup(file: &mut File, file_len: u64) -> Result<(String, u64, Toc)> {
     }
 
     let mut children = Vec::with_capacity(children_bytes / 4);
-    for chunk in toc[children_off..string_pool_off].chunks_exact(4) {
-        children.push(u32::from_le_bytes(chunk.try_into().unwrap()));
+    for &chunk in toc[children_off..string_pool_off].as_chunks::<4>().0 {
+        children.push(u32::from_le_bytes(chunk));
     }
     let strings = toc[string_pool_off..string_end].to_vec();
 
