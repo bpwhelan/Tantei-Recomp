@@ -159,7 +159,7 @@ fn parse_nup(file: &mut File, file_len: u64) -> Result<(String, u64, Toc)> {
         .filter(|&e| e <= file_len)
         .context("NUP TOC extends past end of file")?;
     ensure!(
-        blob_offset % 16 == 0 && blob_offset >= toc_end && blob_offset <= file_len,
+        blob_offset.is_multiple_of(16) && blob_offset >= toc_end && blob_offset <= file_len,
         "Invalid NUP blob offset"
     );
     ensure!(
@@ -215,7 +215,7 @@ fn parse_nup(file: &mut File, file_len: u64) -> Result<(String, u64, Toc)> {
         "NUP tables overlap string pool"
     );
     let children_bytes = string_pool_off - children_off;
-    ensure!(children_bytes % 4 == 0, "NUP children table is misaligned");
+    ensure!(children_bytes.is_multiple_of(4), "NUP children table is misaligned");
 
     let mut packages = Vec::with_capacity(package_count as usize);
     for i in 0..package_count as usize {
@@ -529,7 +529,7 @@ pub fn extract_with_progress(
     log(&format!("Extracting {}…", path.display()));
     let mut done_files = 0usize;
     let mut report = |done: usize, total: usize| {
-        if done == total || done % 64 == 0 {
+        if done == total || done.is_multiple_of(64) {
             on_progress(done, total);
         }
     };
@@ -736,7 +736,7 @@ mod tests {
             if data.is_empty() {
                 file_extents.push((0, 0, hash));
             } else {
-                while blobs.len() % 16 != 0 {
+                while !blobs.len().is_multiple_of(16) {
                     blobs.push(0);
                 }
                 let off = blob_offset + blobs.len() as u64;
