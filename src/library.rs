@@ -17,21 +17,15 @@ pub enum Game {
 pub const GAMES: [Game; 3] = [Game::MissingHeir, Game::GirlWhoStandsBehind, Game::Emio];
 
 impl Game {
-    pub fn info(self) -> (&'static str, &'static str, &'static str, &'static str) {
+    pub fn info(self) -> (&'static str, &'static str, &'static str) {
         match self {
-            Self::MissingHeir => (
-                "missing-heir",
-                "The Missing Heir",
-                "MissingHeir",
-                "0100B4500F7AE000",
-            ),
+            Self::MissingHeir => ("missing-heir", "The Missing Heir", "MissingHeir"),
             Self::GirlWhoStandsBehind => (
                 "girl-who-stands-behind",
                 "The Girl Who Stands Behind",
                 "GirlWhoStandsBehind",
-                "010078400F7B0000",
             ),
-            Self::Emio => ("emio", "Emio – The Smiling Man", "Emio", "0100A9501759E000"),
+            Self::Emio => ("emio", "Emio – The Smiling Man", "Emio"),
         }
     }
     pub fn slug(self) -> &'static str {
@@ -43,8 +37,18 @@ impl Game {
     pub fn stem(self) -> &'static str {
         self.info().2
     }
-    pub fn id(self) -> &'static str {
-        self.info().3
+    pub fn ids(self) -> &'static [&'static str] {
+        match self {
+            Self::MissingHeir => &["0100B4500F7AE000", "010033F0126F4000"],
+            Self::GirlWhoStandsBehind => &["010078400F7B0000", "0100D670126F6000"],
+            Self::Emio => &["0100A9501759E000"],
+        }
+    }
+    pub fn matches_id(self, id: &str) -> bool {
+        self.ids().iter().any(|known| known.eq_ignore_ascii_case(id))
+    }
+    pub fn from_id(id: &str) -> Option<Self> {
+        GAMES.into_iter().find(|g| g.matches_id(id))
     }
     pub fn data(self) -> String {
         format!("{}_data", self.stem())
@@ -171,7 +175,7 @@ impl Library {
         let data = dir.join(g.data());
         validate_dump(&data, Some(g))?;
         let ini = dir.join(format!("{}.ini", g.stem()));
-        crate::settings::prepare(&ini, g)?;
+        crate::settings::prepare(&ini, g, Some(&data.join("romfs")))?;
         let old = self.build.join("missing-heir/MissingHeir_data/save");
         if g == Game::MissingHeir && old.is_dir() && !data.join("save").exists() {
             let stage = tempfile::tempdir_in(&dir)?;
@@ -243,10 +247,8 @@ pub fn validate_dump(dump: &Path, selected: Option<Game>) -> Result<Game> {
         "Invalid ACI0 in main.npdm"
     );
     let id = u64::from_le_bytes(m.get(aci + 16..aci + 24).ok_or_else(invalid)?.try_into()?);
-    let game = GAMES
-        .into_iter()
-        .find(|g| g.id() == format!("{id:016X}"))
-        .with_context(|| format!("Unsupported game ID {id:016X}"))?;
+    let tid = format!("{id:016X}");
+    let game = Game::from_id(&tid).with_context(|| format!("Unsupported game ID {tid}"))?;
     if let Some(s) = selected
         && s != game
     {

@@ -2,7 +2,7 @@
 
 A native Windows (x64) Rust and egui launcher and local static recompilation frontend for the Switch releases of **The Missing Heir**, **The Girl Who Stands Behind**, and **Emio – The Smiling Man**.
 
-<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+<a href="https://recomplauncher.com/game/tantei-recomp"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
 > [!IMPORTANT]
 > **No copyrighted game files, ROMs, extracted assets, or encryption keys are included in or distributed by this repository or its releases.** You must supply your own legally obtained copies (and your own console's `prod.keys` if extracting from an encrypted `.xci` or `.nsp`). All static recompilation happens locally on your PC.
@@ -20,11 +20,11 @@ A native Windows (x64) Rust and egui launcher and local static recompilation fro
 
 ## Supported titles
 
-| Title | Base Title ID |
-| --- | --- |
-| The Missing Heir | `0100B4500F7AE000` |
-| The Girl Who Stands Behind | `010078400F7B0000` |
-| Emio – The Smiling Man | `0100A9501759E000` |
+| Title | Base Title ID (JP) | Base Title ID (US/EU) |
+| --- | --- | --- |
+| The Missing Heir | `0100B4500F7AE000` | `010033F0126F4000` |
+| The Girl Who Stands Behind | `010078400F7B0000` | `0100D670126F6000` |
+| Emio – The Smiling Man | `0100A9501759E000` | `0100A9501759E000` |
 
 ## How to play
 
@@ -40,7 +40,7 @@ A native Windows (x64) Rust and egui launcher and local static recompilation fro
 
 ### Option 1: Build from a `.nup`, `.xci`, or `.nsp`
 
-1. Download and extract the portable Windows release ZIP to a writable folder, then open **Tantei.exe** (or install via **RecompLauncher**, which includes Easy Setup via `recomplauncher.json`).
+1. Download and extract the portable Windows release ZIP to a writable folder, then open **Tantei.exe** (or install via [**RecompLauncher**](https://recomplauncher.com/game/tantei-recomp), which includes Easy Setup via `recomplauncher.json`).
 2. Select a game in the sidebar and click **Build from ROM…**.
 3. Choose your `.nup` (no keys required), or your base `.xci`/`.nsp` followed by your local `prod.keys` (must cover the game's firmware generation; for *Emio*, Tantei reads the common ticket from the base NSP).
 4. Wait until the status changes to **Ready to play**, then click **Play**.
@@ -85,7 +85,7 @@ An XInput controller also works alongside the desktop profiles. In the default m
 - **Graphics & FSR:** Games start in **docked mode** on Vulkan (`renderer=vulkan_native`). To customize scaling or display options, edit `<Game>.ini` in `games/<title>/`:
   - `[Display]` → `docked=1` (docked) or `0` (handheld)
   - `[Graphics]` → `scaling_filter=fsr` or `bilinear`, and `fsr_sharpening=0`–`100` (default `100`, matching Eden's sharpening slider scale)
-- **Text language:** New installations default to Japanese. **Text language** lists only the languages present in your game files (the Japanese double-game cartridge includes Japanese, Simplified Chinese, and Traditional Chinese; *Emio* also includes English, French, German, Italian, Korean, and Spanish with regional variants).
+- **Text language:** **Text language** lists only the languages present in your game files (Japanese releases include Japanese, Simplified Chinese, and Traditional Chinese; Western releases of *The Missing Heir* and *The Girl Who Stands Behind* include English; *Emio* includes Japanese, English, French, German, Italian, Korean, Spanish, and Chinese with regional variants). New installations automatically select an available language (Japanese when present, otherwise English).
 - **Show furigana:** For Japanese dialogue in *The Missing Heir* and *The Girl Who Stands Behind*, toggle **Show furigana** to hide or restore kana readings above kanji on the next launch. Text is filtered in memory without altering original game files.
 
 ## Stream dialogue over WebSocket

@@ -39,7 +39,7 @@
     {
       "id": "missingheir",
       "label": "Your game (.nup, extracted exefs/romfs folder, or .xci/.nsp with keys)",
-      "help": "The Missing Heir (Switch, title ID 0100B4500F7AE000). The Japanese double-game cartridge .xci also works.",
+      "help": "The Missing Heir (Switch, title ID 0100B4500F7AE000 JP or 010033F0126F4000 US/EU). The Japanese double-game cartridge .xci also works.",
       "role": "game",
       "formats": [
         { "type": "file", "extensions": ["nup"] },
@@ -47,13 +47,13 @@
         { "type": "file", "extensions": ["xci", "nsp"], "requires": ["prod"] }
       ],
       "check": {
-        "ids": ["0100B4500F7AE000"]
+        "ids": ["0100B4500F7AE000", "010033F0126F4000"]
       }
     },
     {
       "id": "girl",
       "label": "Your game (.nup, extracted exefs/romfs folder, or .xci/.nsp with keys)",
-      "help": "The Girl Who Stands Behind (Switch, title ID 010078400F7B0000). The Japanese double-game cartridge .xci also works.",
+      "help": "The Girl Who Stands Behind (Switch, title ID 010078400F7B0000 JP or 0100D670126F6000 US/EU). The Japanese double-game cartridge .xci also works.",
       "role": "game",
       "formats": [
         { "type": "file", "extensions": ["nup"] },
@@ -61,7 +61,7 @@
         { "type": "file", "extensions": ["xci", "nsp"], "requires": ["prod"] }
       ],
       "check": {
-        "ids": ["010078400F7B0000", "0100B4500F7AE000"]
+        "ids": ["010078400F7B0000", "0100D670126F6000", "0100B4500F7AE000"]
       }
     },
     {
@@ -159,8 +159,7 @@
       "in": "missingheir",
       "choices": [
         { "label": "Japanese", "set": { "Display/language": "0" } },
-        { "label": "English (US)", "set": { "Display/language": "1" } },
-        { "label": "English (UK)", "set": { "Display/language": "12" } },
+        { "label": "English", "set": { "Display/language": "1" } },
         { "label": "Simplified Chinese", "set": { "Display/language": "15" } },
         { "label": "Traditional Chinese", "set": { "Display/language": "16" } }
       ],
@@ -249,8 +248,7 @@
       "in": "girl",
       "choices": [
         { "label": "Japanese", "set": { "Display/language": "0" } },
-        { "label": "English (US)", "set": { "Display/language": "1" } },
-        { "label": "English (UK)", "set": { "Display/language": "12" } },
+        { "label": "English", "set": { "Display/language": "1" } },
         { "label": "Simplified Chinese", "set": { "Display/language": "15" } },
         { "label": "Traditional Chinese", "set": { "Display/language": "16" } }
       ],

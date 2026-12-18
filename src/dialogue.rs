@@ -6,23 +6,65 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[derive(Clone, Copy)]
+struct BuildHooks {
+    variant: &'static str,
+    build_id: &'static str,
+    dialogue_pc: u32,
+    glyph_width: u32,
+}
+
 // Message layout entry points for the supported base NSOs. Offsets in the
 // 0xDC00/scripts references (Owlie and Koukdw) are relative to the main NSO.
-// SwitchRecomp v190 maps main at 0x8005000 for these three builds.
-fn entry(game: Game, exefs: &Path) -> Result<Option<(u32, u32)>> {
-    let (id, pc, width) = match game {
-        Game::MissingHeir => ("88c9304e66a41fa117c278024ceb1fe36788c5c5", 0x8053a10, 2),
-        Game::GirlWhoStandsBehind => ("9d203a635a7b25be45ccbf1ab3ee364fc1bd43ed", 0x804db30, 2),
-        Game::Emio => ("a68c14462e9ec9fd1682f8448f25350276888314", 0x8071f70, 4),
+// SwitchRecomp v190 maps main at 0x8005000 for these builds.
+fn entry(game: Game, exefs: &Path) -> Result<Option<BuildHooks>> {
+    let candidates: &[BuildHooks] = match game {
+        Game::MissingHeir => &[
+            BuildHooks {
+                variant: "MissingHeir",
+                build_id: "88c9304e66a41fa117c278024ceb1fe36788c5c5",
+                dialogue_pc: 0x8053a10,
+                glyph_width: 2,
+            },
+            BuildHooks {
+                variant: "MissingHeirUS",
+                build_id: "4b3feaad90edcc12acc2672e9e1bd7cc294282a6",
+                dialogue_pc: 0x80539e0,
+                glyph_width: 2,
+            },
+        ],
+        Game::GirlWhoStandsBehind => &[
+            BuildHooks {
+                variant: "GirlWhoStandsBehind",
+                build_id: "9d203a635a7b25be45ccbf1ab3ee364fc1bd43ed",
+                dialogue_pc: 0x804db30,
+                glyph_width: 2,
+            },
+            BuildHooks {
+                variant: "GirlWhoStandsBehindUS",
+                build_id: "44e3683b8efb4e5d5d60bf108f56d8ba9b6c9ccd",
+                dialogue_pc: 0x804db10,
+                glyph_width: 2,
+            },
+        ],
+        Game::Emio => &[BuildHooks {
+            variant: "Emio",
+            build_id: "a68c14462e9ec9fd1682f8448f25350276888314",
+            dialogue_pc: 0x8071f70,
+            glyph_width: 4,
+        }],
     };
     let mut header = [0; 96];
     fs::File::open(exefs.join("main"))?.read_exact(&mut header)?;
     let actual: String = header[64..96].iter().map(|b| format!("{b:02x}")).collect();
-    Ok((actual == format!("{id}000000000000000000000000")).then_some((pc, width)))
+    Ok(candidates
+        .iter()
+        .find(|b| actual == format!("{}000000000000000000000000", b.build_id))
+        .copied())
 }
 
 pub fn compiler_driver(driver: &Path, game: Game, exefs: &Path) -> Result<PathBuf> {
-    let Some((pc, width)) = entry(game, exefs)? else {
+    let Some(hooks) = entry(game, exefs)? else {
         return Ok(driver.to_owned());
     };
     let source = fs::read_to_string(driver)?;
@@ -33,10 +75,10 @@ pub fn compiler_driver(driver: &Path, game: Game, exefs: &Path) -> Result<PathBu
     );
     let header = serde_json::to_string(include_str!("../native/tantei_dialogue.h"))?;
     let pixels = serde_json::to_string(include_str!("../native/tantei_pixels.h"))?;
-    let label = format!("L_{pc:X}:");
+    let label = format!("L_{:X}:", hooks.dialogue_pc);
     let edit = format!(
-        "        text = tantei_image_call('{}', text, {pixels})\n        if '\\n{label}\\n' in text:\n            text = {header} + '\\n' + text.replace('\\n{label}\\n', '\\n{label}\\n tantei_dialogue(c, {width});\\n', 1)\n{anchor}",
-        game.stem()
+        "        text = tantei_image_call('{}', text, {pixels})\n        if '\\n{label}\\n' in text:\n            text = {header} + '\\n' + text.replace('\\n{label}\\n', '\\n{label}\\n tantei_dialogue(c, {});\\n', 1)\n{anchor}",
+        hooks.variant, hooks.glyph_width
     );
     let generator = "def gen_module(prog, mods, npdm, outdir, title, chunk_instrs, say):";
     let emit = "codegen.emit_function(prog, f, funcs) for f in ch";
@@ -65,11 +107,11 @@ pub fn compiler_driver(driver: &Path, game: Game, exefs: &Path) -> Result<PathBu
             emit,
             &format!(
                 "tantei_remake_function('{}', f.start, codegen.emit_function(prog, f, funcs)) for f in ch",
-                game.stem()
+                hooks.variant
             ),
         )
     };
-    let patched = driver.with_file_name(format!("tantei_{}.py", game.stem()));
+    let patched = driver.with_file_name(format!("tantei_{}.py", hooks.variant));
     atomic_write(&patched, source.replace(anchor, &edit).as_bytes())?;
     Ok(patched)
 }

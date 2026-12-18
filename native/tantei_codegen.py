@@ -8,7 +8,9 @@ def tantei_image_call(game, text, header):
     # decoder clients can request different layouts or extra metadata.
     sites = {
         "MissingHeir": [(0x80D8D18, 0x80D8410, '0,0')],
+        "MissingHeirUS": [(0x80D8C08, 0x80D8300, '0,0')],
         "GirlWhoStandsBehind": [(0x80D5C98, 0x80D5390, '0,0')],
+        "GirlWhoStandsBehindUS": [(0x80D5C88, 0x80D5380, '0,0')],
         "Emio": [(0x80E6524, 0x8118060, '1,RD32(c->x[29]+24)'),
                  (0x80E4EE8, 0x80E5950, '2,0')],
     }[game]
@@ -35,8 +37,12 @@ def tantei_image_call(game, text, header):
 _png_leaves = {
     "GirlWhoStandsBehind": {0x8122520, 0x81225C0, 0x8122630, 0x81226D0, 0x8122750,
                             0x81278E0, 0x8127B60, 0x8127CA0, 0x81280F0, 0x812AB70},
+    "GirlWhoStandsBehindUS": {0x8122510, 0x81225B0, 0x8122620, 0x81226C0, 0x8122740,
+                              0x81278D0, 0x8127B50, 0x8127C90, 0x81280E0, 0x812AB60},
     "MissingHeir": {0x81255A0, 0x8125640, 0x81256B0, 0x8125750, 0x81257D0,
                     0x812A950, 0x812ABD0, 0x812AD10, 0x812B160, 0x812DBE0},
+    "MissingHeirUS": {0x8125490, 0x8125530, 0x81255A0, 0x8125640, 0x81256C0,
+                      0x812A840, 0x812AAC0, 0x812AC00, 0x812B050, 0x812DAD0},
 }
 
 
@@ -49,9 +55,16 @@ _voice_lists = {
     0x808EC00: (0x808ECC4, 0x808ED78),
 }
 
+_voice_offsets = {
+    "GirlWhoStandsBehind": 0,
+    "GirlWhoStandsBehindUS": -0x10,
+    "MissingHeir": 0x3080,
+    "MissingHeirUS": 0x2F70,
+}
+
 
 def tantei_remake_function(game, pc, source):
-    offset = 0x3080 if game == 'MissingHeir' else 0
+    offset = _voice_offsets[game]
     if pc - offset in _voice_lists:
         start, end = (a + offset for a in _voice_lists[pc - offset])
         guard = (' extern void tantei_voices_enter(int*), tantei_voices_leave(int*);\n'

@@ -1,5 +1,5 @@
 use crate::build::WrongInput;
-use crate::library::{GAMES, Game, Library, validate_dump};
+use crate::library::{Game, Library, validate_dump};
 use crate::tools::Log;
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use ruzstd::decoding::StreamingDecoder;
@@ -450,7 +450,7 @@ pub fn extract_with_progress(
     let mut matched = Vec::new();
     for pkg in &base_pkgs {
         let tid = format!("{:016X}", pkg.title_id);
-        if let Some(g) = GAMES.into_iter().find(|g| g.id() == tid) {
+        if let Some(g) = Game::from_id(&tid) {
             matched.push((g, *pkg));
         }
     }
@@ -498,7 +498,10 @@ pub fn extract_with_progress(
         .collect();
     updates.sort_by_key(|p| p.version);
 
-    let dumps_dir = lib.build.join("dumps").join(game.id());
+    let dumps_dir = lib
+        .build
+        .join("dumps")
+        .join(format!("{:016X}", base.title_id));
     let dump = dumps_dir.join(format!("nup-{uuid}"));
     if dump.is_dir() && validate_dump(&dump, Some(game)).is_ok() {
         log(&format!("Using extracted NUP dump at {}", dump.display()));
@@ -898,5 +901,31 @@ mod tests {
         let wi = err.downcast_ref::<WrongInput>().expect("expected WrongInput");
         assert_eq!(wi.input, "emio");
         assert!(wi.message.contains("The Missing Heir"));
+    }
+
+    #[test]
+    fn extracts_western_remake_nups() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Library {
+            root: dir.path().to_path_buf(),
+            build: dir.path().to_path_buf(),
+        };
+        for (expected, tid) in [
+            (Game::MissingHeir, 0x0100_33F0_126F_4000u64),
+            (Game::GirlWhoStandsBehind, 0x0100_D670_126F_6000u64),
+        ] {
+            let bytes = build_nup(&[PkgSpec {
+                title_id: tid,
+                version: 0,
+                kind: 0,
+                exefs: base_exefs(tid, b"us"),
+                romfs: vec![("mes01.cls", b"ok".to_vec())],
+            }]);
+            let nup_path = dir.path().join(format!("{tid:016X}.nup"));
+            fs::write(&nup_path, bytes).unwrap();
+            let (game, dump) = extract(&lib, None, &nup_path, &|_| {}).unwrap();
+            assert_eq!(game, expected);
+            assert!(dump.starts_with(lib.build.join("dumps").join(format!("{tid:016X}"))));
+        }
     }
 }

@@ -21,16 +21,10 @@ pub fn language_id(ini: &[u8]) -> u8 {
     }
 }
 
-impl TextOptions {
-    pub fn load(path: &Path, romfs: &Path, game: Game) -> Result<Self> {
-        let current = match fs::read(path) {
-            Ok(bytes) => bytes,
-            Err(e) if e.kind() == ErrorKind::NotFound => DEFAULTS.as_bytes().to_owned(),
-            Err(e) => return Err(e).with_context(|| format!("Reading {}", path.display())),
-        };
-        let ini = upgrade(&current, game).unwrap_or(current);
+pub fn available_languages(romfs: &Path, game: Game) -> Vec<(u8, &'static str)> {
+    let mut languages = Vec::new();
+    if game == Game::Emio {
         // Regional Emio variants share a message bank and have separate UI packs.
-        let mut languages = Vec::new();
         for (id, label, bank, ui) in [
             (0, "Japanese", 0, "system"),
             (1, "English (US)", 1, "system_usen"),
@@ -45,18 +39,39 @@ impl TextOptions {
             (3, "German", 7, "system_de"),
             (4, "Italian", 8, "system_it"),
         ] {
-            let present = if game == Game::Emio {
-                romfs.join(format!("mes{bank:02}.mpk")).is_file()
-                    && romfs.join(format!("{ui}.mpk")).is_file()
-            } else {
-                romfs.join(format!("mes{bank:02}.cls")).is_file()
-                    && romfs.join(format!("{ui}.cls")).is_file()
-                    && romfs.join(format!("script/mes{bank:02}")).is_dir()
-            };
-            if present {
+            if romfs.join(format!("mes{bank:02}.mpk")).is_file()
+                && romfs.join(format!("{ui}.mpk")).is_file()
+            {
                 languages.push((id, label));
             }
         }
+    } else {
+        for (id, label, bank, ui) in [
+            (0, "Japanese", 0, "system"),
+            (1, "English", 1, "system_en"),
+            (15, "Simplified Chinese", 2, "system_chs"),
+            (16, "Traditional Chinese", 3, "system_cht"),
+        ] {
+            if romfs.join(format!("mes{bank:02}.cls")).is_file()
+                && romfs.join(format!("{ui}.cls")).is_file()
+                && romfs.join(format!("script/mes{bank:02}")).is_dir()
+            {
+                languages.push((id, label));
+            }
+        }
+    }
+    languages
+}
+
+impl TextOptions {
+    pub fn load(path: &Path, romfs: &Path, game: Game) -> Result<Self> {
+        let current = match fs::read(path) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == ErrorKind::NotFound => DEFAULTS.as_bytes().to_owned(),
+            Err(e) => return Err(e).with_context(|| format!("Reading {}", path.display())),
+        };
+        let ini = upgrade(&current, game).unwrap_or(current);
+        let languages = available_languages(romfs, game);
         Ok(Self {
             languages,
             language: language_id(&ini),
@@ -66,22 +81,33 @@ impl TextOptions {
 }
 
 pub fn write_display(path: &Path, game: Game, key: &str, new: u8) -> Result<()> {
-    prepare(path, game)?;
+    prepare(path, game, None)?;
     let mut ini = fs::read(path)?;
     set(&mut ini, "Display", key, &new.to_string());
     atomic_write(path, &ini)
 }
 
-pub fn prepare(path: &Path, game: Game) -> Result<()> {
-    let current = match fs::read(path) {
+pub fn prepare(path: &Path, game: Game, romfs: Option<&Path>) -> Result<()> {
+    let mut ini = match fs::read(path) {
         Ok(current) => current,
-        Err(e) if e.kind() == ErrorKind::NotFound => {
-            return atomic_write(path, DEFAULTS.as_bytes());
-        }
+        Err(e) if e.kind() == ErrorKind::NotFound => DEFAULTS.as_bytes().to_owned(),
         Err(e) => return Err(e).with_context(|| format!("Reading {}", path.display())),
     };
-    if let Some(updated) = upgrade(&current, game) {
-        atomic_write(path, &updated)?;
+    let mut dirty = !path.exists();
+    if let Some(updated) = upgrade(&ini, game) {
+        ini = updated;
+        dirty = true;
+    }
+    if let Some(romfs) = romfs {
+        let available = available_languages(romfs, game);
+        let current_lang = language_id(&ini);
+        if !available.is_empty() && !available.iter().any(|&(id, _)| id == current_lang) {
+            set(&mut ini, "Display", "language", &available[0].0.to_string());
+            dirty = true;
+        }
+    }
+    if dirty {
+        atomic_write(path, &ini)?;
     }
     Ok(())
 }
@@ -242,5 +268,22 @@ mod tests {
             assert!(upgrade(&custom, g).is_none());
             assert!(upgrade(DEFAULTS.as_bytes(), g).is_none());
         }
+    }
+
+    #[test]
+    fn detects_english_only_western_remake_and_updates_default_language() {
+        let dir = tempfile::tempdir().unwrap();
+        let romfs = dir.path().join("romfs");
+        fs::create_dir_all(romfs.join("script/mes01")).unwrap();
+        fs::write(romfs.join("mes00.cls"), []).unwrap();
+        fs::write(romfs.join("mes01.cls"), []).unwrap();
+        fs::write(romfs.join("system.cls"), []).unwrap();
+        fs::write(romfs.join("system_en.cls"), []).unwrap();
+
+        let ini = dir.path().join("MissingHeir.ini");
+        prepare(&ini, Game::MissingHeir, Some(&romfs)).unwrap();
+        let opts = TextOptions::load(&ini, &romfs, Game::MissingHeir).unwrap();
+        assert_eq!(opts.languages, [(1, "English")]);
+        assert_eq!(opts.language, 1);
     }
 }

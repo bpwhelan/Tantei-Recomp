@@ -295,8 +295,9 @@ impl Launcher {
         let Some(text) = &self.text else {
             return false;
         };
+        let has_japanese = text.languages.iter().any(|&(id, _)| id == 0);
         let selected = text.languages.iter().find(|&&(id, _)| id == text.language);
-        let japanese_default = selected.is_none() && text.languages.iter().any(|&(id, _)| id == 0);
+        let japanese_default = selected.is_none() && has_japanese;
         let label = selected.map_or(
             if japanese_default {
                 "Japanese (game default)"
@@ -326,7 +327,8 @@ impl Launcher {
             },
         );
 
-        let show_furigana = self.game != Game::Emio && (language == 0 || japanese_default);
+        let show_furigana =
+            self.game != Game::Emio && has_japanese && (language == 0 || japanese_default);
         if show_furigana {
             card_divider(ui);
             settings_row(
