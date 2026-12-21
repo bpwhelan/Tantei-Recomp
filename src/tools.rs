@@ -36,15 +36,25 @@ pub fn run(mut cmd: Command, log: Log) -> Result<()> {
         .spawn()
         .with_context(|| format!("Starting {}", name.to_string_lossy()))?;
     drop(cmd);
+    let mut last = String::new();
     for line in BufReader::new(reader).split(b'\n') {
-        log(String::from_utf8_lossy(&line?).trim_end_matches('\r'));
+        let line = line?;
+        let raw = String::from_utf8_lossy(&line);
+        let text = raw.trim_end_matches('\r');
+        log(text);
+        let trimmed = text.trim();
+        if !trimmed.is_empty() {
+            last.clear();
+            last.push_str(trimmed);
+        }
     }
     let status = p.wait()?;
-    ensure!(
-        status.success(),
-        "{} exited with {status}",
-        name.to_string_lossy()
-    );
+    if !status.success() {
+        if last.is_empty() {
+            anyhow::bail!("{} exited with {status}", name.to_string_lossy());
+        }
+        anyhow::bail!("{} exited with {status}: {last}", name.to_string_lossy());
+    }
     Ok(())
 }
 

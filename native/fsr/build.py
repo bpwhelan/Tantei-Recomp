@@ -49,8 +49,12 @@ with zipfile.ZipFile(glslang) as z:
     compiler = z.extract("bin/glslang.exe", here)
 
 
+env = os.environ.copy()
+env["PATH"] = str(gcc.resolve().parent) + os.pathsep + env.get("PATH", "")
+
+
 def run(*args):
-    subprocess.run(args, cwd=here, check=True)
+    subprocess.run(args, cwd=here, env=env, check=True)
 
 
 for mode in ("easu", "rcas"):
@@ -66,7 +70,7 @@ run(gcc, "-std=gnu2x", "-O2", "-fno-strict-aliasing", "-DVK_NO_PROTOTYPES", "-DV
 # v190 ships one combined object with snxv_ prefixed globals. Bind our copy of
 # renderer.c to those same globals, keeping its new dispatch table distinct.
 nm = gcc.with_name("x86_64-w64-mingw32-nm.exe")
-listing = subprocess.check_output([nm, "-g", "--defined-only", runtime / "snxvk/libsnxvk.a"], text=True)
+listing = subprocess.check_output([nm, "-g", "--defined-only", runtime / "snxvk/libsnxvk.a"], text=True, env=env)
 renames = {name[5:]: name for name in listing.split() if name.startswith("snxv_")}
 renames["g_opt_vsync"] = "snxvk_opt_vsync"
 (here / "symbols.txt").write_text("".join(f"{k} {v}\n" for k, v in renames.items()), encoding="ascii")
