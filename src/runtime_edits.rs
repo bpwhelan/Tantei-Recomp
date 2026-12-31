@@ -102,6 +102,148 @@ pub const INPUT_EDITS: &[(&str, &str)] = &[
         "(g_fullscreen || (g_mouse_mode",
         "((g_fullscreen && input_profile==INPUT_CLASSIC) || (g_mouse_mode",
     ),
+    (
+        "cw_text(dc,fs,cw_keys[i][0],64,y,120,28,DT_LEFT,text); cw_text(dc,fs,cw_keys[i][1],170,y,220,28,DT_LEFT,accent); }",
+        r#"int desktop=input_profile!=INPUT_CLASSIC;
+    cw_text(dc,fs,desktop && i==5 ? "+ menu" : cw_keys[i][0],64,y,120,28,DT_LEFT,text);
+    cw_text(dc,fs,desktop && i==5 ? "Tab" : cw_keys[i][1],170,y,220,28,DT_LEFT,accent); }
+  if(input_profile==INPUT_DESKTOP && !g_mouse_mode){
+    int y=ky+28+7*28;
+    cw_text(dc,fs,"Mouse",64,y,120,28,DT_LEFT,text);
+    cw_text(dc,fs,"Point and click to select",170,y,230,28,DT_LEFT,accent); }"#,
+    ),
+];
+
+pub const KEYBOARD_EDITS: &[(&str, &str)] = &[
+    (
+        "static int am_lib_accessor(SvcObj* o, IpcCtx* c){",
+        "#include \"tantei_keyboard.h\"\nstatic int am_lib_accessor(SvcObj* o, IpcCtx* c){",
+    ),
+    (
+        r#"svcobj_new("ILibraryAppletAccessor",am_lib_accessor,0)"#,
+        r#"svcobj_new("ILibraryAppletAccessor",am_lib_accessor,in32(c,0)==0x11 ? sizeof(TanteiKeyboard) : 0)"#,
+    ),
+    (
+        "case 20: case 25: case 30: case 100: case 50: case 60: case 150: return 0;",
+        r#"case 20: case 25: case 30: case 50: case 60: case 150: return 0;
+    case 100: { /* PushInData: second storage is KeyboardConfig */
+      TanteiKeyboard* kb=o->data;
+      if(o->u[2]==0x11 && !o->u[3] && kb && kb->inputs++==1){
+        SvcObj* st=ipc_in_obj(c,0);
+        if(st && st->dispatch==storage_disp && st->data){
+          StorageData* sd=st->data;
+          tantei_keyboard_config(kb,sd->d,sd->size);
+        }
+        if(st) svcobj_unref(st);
+      }
+      return 0; }"#,
+    ),
+    (
+        r#"if(id==0x11){ /* swkbd: SwkbdResult { u32 result (0 = OK); u16 text[1002]; } = 0x7D8 bytes. on windows the
+                       player types it, anywhere else it's "Player" (keyboard_text= in the ini changes that) */
+        u8 r[0x7D8]; memset(r,0,sizeof r); { u16 t[64]; int k=swkbd_default(t,63); memcpy(r+4,t,k*2); }
+        /* on windows the player types it in a text box over the game (default text already selected) */
+        { extern int plat_text_input(const u16* def, u16* out, int max); u16 def[1002], typed[1002]; memcpy(def,r+4,sizeof def); def[1001]=0;
+          int k=plat_text_input(def,typed,32);
+          if(k>0){ memset(r+4,0,0x7D4); memcpy(r+4,typed,k*2); LOG("applet: keyboard text typed (%d characters)\n",k); } }
+        n=sizeof r; st=am_storage_new(n,r); }"#,
+        r#"if(id==0x11){
+        extern int tantei_text_input(const u16*, u16*, int, int, const u16*);
+        const TanteiKeyboard fallback={0};
+        const TanteiKeyboard* kb=o->data ? o->data : &fallback;
+        TanteiKeyboardResult r; u16 def[64], typed[TANTEI_KEYBOARD_LIMIT+1];
+        swkbd_default(def,63);
+        int k=tantei_text_input(def,typed,tantei_keyboard_limit(kb),kb->min_length,kb->header);
+        tantei_keyboard_result(&r,kb,typed,k);
+        if(!r.status) LOG("applet: keyboard text typed (%d characters)\n",k);
+        n=sizeof r; st=am_storage_new(n,&r); }"#,
+    ),
+];
+
+pub const KEYBOARD_WINDOW_EDITS: &[(&str, &str)] = &[
+    (
+        "wchar_t txt[1024]; int n, max, all",
+        "wchar_t txt[1024]; const wchar_t* header; int n, min_length, max, all",
+    ),
+    (
+        r#"kb_text(d,KB.fb,L"Enter text",10,"#,
+        "kb_text(d,KB.fb,KB.header,(int)wcslen(KB.header),",
+    ),
+    (
+        "if(w==VK_RETURN){ KB.res=1;",
+        "if(w==VK_RETURN){ if(KB.n>=KB.min_length) KB.res=1;",
+    ),
+    (
+        "if(KB.hover>=0) KB.res= KB.hover? 1 : -1;",
+        "if(KB.hover==0 || (KB.hover==1 && KB.n>=KB.min_length)) KB.res= KB.hover? 1 : -1;",
+    ),
+    (
+        "int plat_text_input(const u16* def, u16* out, int max){\n  static int font_done;",
+        r#"int tantei_text_input(const u16*, u16*, int, int, const u16*);
+int plat_text_input(const u16* def, u16* out, int max){
+  return tantei_text_input(def,out,max,0,NULL);
+}
+int tantei_text_input(const u16* def, u16* out, int max, int min_length, const u16* header){
+  static int font_done;"#,
+    ),
+    (
+        "memset(&KB,0,sizeof KB); KB.max=",
+        r#"memset(&KB,0,sizeof KB);
+  KB.header=header && *header ? (const wchar_t*)header : L"Enter text";
+  KB.min_length=min_length; KB.max="#,
+    ),
+];
+
+pub const VK_READBACK_EDITS: &[(&str, &str)] = &[(
+    "static void vkr_stream_incr(u32 id) { vk_release_incr(id); }",
+    r#"#include "tantei_vk_readback.h"
+static void vkr_stream_incr(u32 id) {
+    vk_lock();
+    tantei_vk_flush_linear();
+    vk_release_incr(id);
+    vk_unlock();
+}"#,
+)];
+
+pub const GL_READBACK_EDITS: &[(&str, &str)] = &[
+    (
+        "/* 3D RT (tile mode bit 16)",
+        "#include \"tantei_gl_readback.h\"\n/* 3D RT (tile mode bit 16)",
+    ),
+    // Do not reuse a tiled target as a linear one when its size and format match.
+    (
+        "t->h==h && t->fkey==fkey){ t->last_used=g_frame;",
+        "t->h==h && t->fkey==fkey && t->bl==!((tile>>12)&1)){ t->last_used=g_frame;",
+    ),
+    (
+        "t->h==h && t->fkey==fkey && !rv) rv=t;",
+        "t->h==h && t->fkey==fkey && t->bl==!((tile>>12)&1) && !rv) rv=t;",
+    ),
+    (
+        "rt_texture(a,rt[2],rt[3],rt[4],rt[5],0)",
+        "tantei_gl_color_target(a,rt)",
+    ),
+    (
+        "rt_texture(a,q[2],q[3],q[4],q[5],0)",
+        "tantei_gl_color_target(a,q)",
+    ),
+    // Respect guest byte order for both readback paths and the reverse upload.
+    (
+        "if(rt_plain(t)) glReadPixels(0,0,(GLsizei)w,(GLsizei)h,GL_RGBA,GL_UNSIGNED_BYTE,px);",
+        "if(rt_plain(t)) glReadPixels(0,0,(GLsizei)w,(GLsizei)h,tantei_gl_pixel_order(t),GL_UNSIGNED_BYTE,px);",
+    ),
+    (
+        "if(rt_plain(t)) glReadPixels(0,0,(GLsizei)w,(GLsizei)h,GL_RGBA,GL_UNSIGNED_BYTE,(void*)0);",
+        "if(rt_plain(t)) glReadPixels(0,0,(GLsizei)w,(GLsizei)h,tantei_gl_pixel_order(t),GL_UNSIGNED_BYTE,(void*)0);",
+    ),
+    (
+        "glPixelStorei(GL_UNPACK_ROW_LENGTH,0); glTexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,lin);",
+        "glPixelStorei(GL_UNPACK_ROW_LENGTH,0); glTexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,tantei_gl_pixel_order(t),GL_UNSIGNED_BYTE,lin);",
+    ),
+    (
+        "gpu_submit_now(w.ent,w.n,w.syncpt); cs_kick_async();",
+        "gpu_submit_now(w.ent,w.n,w.syncpt); tantei_gl_flush_linear(); cs_kick_async();",
+    ),
 ];
 
 pub const MESSAGE_EDITS: &[(&str, &str)] = &[

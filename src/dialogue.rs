@@ -1,5 +1,6 @@
 use crate::library::{Game, atomic_write};
 use anyhow::{Context, Result, ensure};
+use sha2::{Digest, Sha256};
 use std::{
     fs,
     io::Read,
@@ -63,6 +64,18 @@ fn entry(game: Game, exefs: &Path) -> Result<Option<BuildHooks>> {
         .copied())
 }
 
+// These hooks go into the game's code DLL independently of the runtime EXE.
+pub fn compiler_fingerprint() -> String {
+    let mut hash = Sha256::new();
+    hash.update(include_bytes!("dialogue.rs"));
+    hash.update(include_bytes!("../native/tantei_codegen.py"));
+    hash.update(include_bytes!("../native/tantei_dialogue.h"));
+    hash.update(include_bytes!("../native/tantei_pixels.h"));
+    hash.update(include_bytes!("../native/tantei_pointer.h"));
+    hash.update(include_bytes!("../native/tantei_voices.h"));
+    format!("{:x}", hash.finalize())
+}
+
 pub fn compiler_driver(driver: &Path, game: Game, exefs: &Path) -> Result<PathBuf> {
     let Some(hooks) = entry(game, exefs)? else {
         return Ok(driver.to_owned());
@@ -75,9 +88,14 @@ pub fn compiler_driver(driver: &Path, game: Game, exefs: &Path) -> Result<PathBu
     );
     let header = serde_json::to_string(include_str!("../native/tantei_dialogue.h"))?;
     let pixels = serde_json::to_string(include_str!("../native/tantei_pixels.h"))?;
+    let pointer = serde_json::to_string(include_str!("../native/tantei_pointer.h"))?;
     let label = format!("L_{:X}:", hooks.dialogue_pc);
     let edit = format!(
-        "        text = tantei_image_call('{}', text, {pixels})\n        if '\\n{label}\\n' in text:\n            text = {header} + '\\n' + text.replace('\\n{label}\\n', '\\n{label}\\n tantei_dialogue(c, {});\\n', 1)\n{anchor}",
+        r#"        text = tantei_image_call('{}', text, {pixels})
+        text = tantei_pointer_chunk(pointer_sites, text, {pointer})
+        if '\n{label}\n' in text:
+            text = {header} + '\n' + text.replace('\n{label}\n', '\n{label}\n tantei_dialogue(c, {});\n', 1)
+{anchor}"#,
         hooks.variant, hooks.glyph_width
     );
     let generator = "def gen_module(prog, mods, npdm, outdir, title, chunk_instrs, say):";
@@ -92,8 +110,15 @@ pub fn compiler_driver(driver: &Path, game: Game, exefs: &Path) -> Result<PathBu
     let source = source.replace(
         generator,
         &format!(
-            "{}\n\n{generator}",
-            include_str!("../native/tantei_codegen.py")
+            "{}\n\n{generator}\n    pointer_sites = tantei_pointer_sites('{}')",
+            include_str!("../native/tantei_codegen.py"),
+            hooks.variant
+        ),
+    );
+    let source = source.replace(
+        module,
+        &format!(
+            "    if pointer_sites:\n        raise ValueError('Missing pointer hooks: %s' % list(map(hex, pointer_sites)))\n{module}"
         ),
     );
     let source = if game == Game::Emio {

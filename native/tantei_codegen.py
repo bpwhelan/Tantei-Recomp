@@ -1,6 +1,63 @@
-"""Build-time optimizations for the profiled image decoders in the supported NSOs."""
+"""Translation hooks for the supported base NSOs."""
 import pathlib
 import re
+
+
+def tantei_pointer_sites(game):
+    # Cursor after stick input, search A test, command A test, command row
+    # pointer (immediately after scroll offset pointer), visible count leaf.
+    aim, examine, menu, row, count = {
+        "MissingHeir":          (0x8040AB0, 0x80840B0, 0x80836E4, 0x8422998, 0x805B640),
+        "MissingHeirUS":        (0x8040A90, 0x8083F90, 0x80835C8, 0x8422990, 0x805B5A0),
+        "GirlWhoStandsBehind":   (0x803D430, 0x8081000, 0x8080634, 0x841E9A0, 0x8058680),
+        "GirlWhoStandsBehindUS": (0x803D410, 0x8080FE0, 0x8080614, 0x841E9A0, 0x80585F0),
+        "Emio":                 (0x8052280, 0x8094CBC, 0x8094354, 0x8613AB0, 0x807EF40),
+    }[game]
+    # Emio sizes the command windows from the localized text every frame.
+    x, y, depth, widths = (8, 9, 26, 0x9A6B290) if game == "Emio" else (19, 20, 27, 0)
+    back = examine - (0x74 if game == "Emio" else 0x40)
+    sites = {
+        aim: f'tantei_cursor(&c->x[{x}], &c->x[{y}]);',
+        back: 'if (c->x[0]) tantei_search_confirm(NULL);',
+        examine: 'tantei_search_confirm(&c->x[0]);',
+        menu: (f'tantei_commands(c, RD32(c->x[{depth}]), {row:#x}, '
+               f'F_{count:X}, {count:#x}, {widths:#x});'),
+    }
+    # Title choices and modal dialogs use separate input paths. Intervene
+    # immediately before each accepts A, after any keyboard navigation.
+    if game == "Emio":
+        sites.update({
+            0x8040CC8: 'tantei_pause(c, RD64(0x8612380), RD64(0x86123b0), 1);',
+            0x8045004: 'tantei_title(c, 0x8613160, c->x[19], RD64(0x8612380), c->x[25]);',
+            0x8047B9C: 'tantei_files(c, 0x8613070, RD64(0x8612380), RD64(0x86123b0));',
+            0x804AA1C: 'tantei_prompt(M, c->x[20], RD64(0x8612380), c->x[21], 1);',
+        })
+    else:
+        title, prompt, pause, files = {
+            "MissingHeir":          (0x802A47C, 0x803A750, 0x802774C, 0x802D72C),
+            "MissingHeirUS":        (0x802A44C, 0x803A720, 0x802771C, 0x802D6FC),
+            "GirlWhoStandsBehind":   (0x802A5DC, 0x8036E10, 0x802782C, 0x802D8BC),
+            "GirlWhoStandsBehindUS": (0x802A5AC, 0x8036DE0, 0x80277FC, 0x802D88C),
+        }[game]
+        heir = game.startswith("MissingHeir")
+        rows, slots, pad = ((0x8422158, 0x8422098, 0x8421B08) if heir else
+                            (0x841E160, 0x841E098, 0x841DB08))
+        buttons = f'RD64({pad:#x}), RD64({pad - 16:#x})'
+        sites[title] = f'tantei_title(c, {rows:#x}, 0, 0, 0);'
+        sites[prompt] = f'tantei_prompt(M, c->x[22] - 4, {buttons}, 0);'
+        sites[pause] = f'tantei_pause(c, {buttons}, 0);'
+        sites[files] = f'tantei_files(c, {slots:#x}, 0, 0);'
+    return sites
+
+
+def tantei_pointer_chunk(sites, text, header):
+    changed = False
+    for pc in list(sites):
+        label = f'\nL_{pc:X}:\n'
+        if label in text:
+            text = text.replace(label, label + ' ' + sites.pop(pc) + '\n', 1)
+            changed = True
+    return header + '\n' + text if changed else text
 
 
 def tantei_image_call(game, text, header):

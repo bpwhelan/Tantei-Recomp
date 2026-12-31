@@ -7,6 +7,8 @@
     {
       "id": "missingheir",
       "name": "Famicom Detective Club: The Missing Heir",
+      "console": "switch",
+      "opens": "game",
       "args": ["--game=missing-heir"],
       "inputs": ["missingheir"],
       "saves": [
@@ -17,6 +19,8 @@
     {
       "id": "girl",
       "name": "Famicom Detective Club: The Girl Who Stands Behind",
+      "console": "switch",
+      "opens": "game",
       "args": ["--game=girl-who-stands-behind"],
       "inputs": ["girl"],
       "saves": [
@@ -27,6 +31,8 @@
     {
       "id": "emio",
       "name": "Emio – The Smiling Man: Famicom Detective Club",
+      "console": "switch",
+      "opens": "game",
       "args": ["--game=emio"],
       "inputs": ["emio"],
       "saves": [
@@ -131,7 +137,7 @@
     {
       "id": "input_profile",
       "label": "Control profile",
-      "help": "Choose how mouse, keyboard, and touchscreen inputs behave. An XInput controller works alongside all profiles.",
+      "help": "Choose Mouse and keyboard to aim the magnifier and click choices. Right-click goes back. XInput controllers work with all profiles.",
       "group": "Launch",
       "in": "args",
       "choices": [

@@ -1,6 +1,6 @@
 [package]
 name = "tantei"
-version = "0.3.1"
+version = "0.4.0"
 edition = "2024"
 description = "Famicom Detective Club native build and play launcher"
 
@@ -20,6 +20,9 @@ tokio-tungstenite = "0.30"
 
 [build-dependencies]
 image = { version = "0.25", default-features = false, features = ["png"] }
+
+[target.'cfg(target_env = "msvc")'.dev-dependencies]
+find-msvc-tools = "0.1"
 
 [profile.release]
 strip = true

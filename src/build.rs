@@ -376,10 +376,11 @@ fn main_build_id(dump: &Path) -> Result<String> {
 
 fn build_stamp(dump: &Path, g: Game) -> Result<String> {
     Ok(format!(
-        "v1|pkg={}|game={}|rt={}|build={}",
+        "v1|pkg={}|game={}|rt={}|code={}|build={}",
         env!("CARGO_PKG_VERSION"),
         g.slug(),
         tools::runtime_fingerprint(),
+        crate::dialogue::compiler_fingerprint(),
         main_build_id(dump)?
     ))
 }

@@ -1,7 +1,6 @@
 /* Included by the Windows runtime after rt.h. Cache only pixels produced by the
    original game decoder, while the game is loading its title screen. */
 #include <bcrypt.h>
-#include <compressapi.h>
 #include <wchar.h>
 
 static volatile LONG boot_title;
@@ -77,6 +76,137 @@ static int cache_hash(const void* data,DWORD size,u8 digest[32]){
     return ok;
 }
 
+static u32 cache_rd32(const u8* p){
+    u32 v;
+    memcpy(&v,p,4);
+    return v;
+}
+
+static u32 cache_lz4_hash(u32 v){
+    return (v*2654435761u)>>18;
+}
+
+static u32 cache_lz4_emit_len(u8* dst,u32 op,u32 len){
+    while(len>=255){ dst[op++]=255; len-=255; }
+    dst[op++]=(u8)len;
+    return op;
+}
+
+/* Pure-C LZ4 block codec so startup-cache does not depend on cabinet.dll's
+   Windows Compression API (which Wine/Proton leaves as an unimplemented stub). */
+static u32 cache_lz4_compress(const u8* src,u32 slen,u8* dst,u32 cap){
+    if(!slen || !cap) return 0;
+    u32 op=0,anchor=0;
+    if(slen>=13){
+        u32* tab=calloc(16384,sizeof(u32));
+        if(!tab) return 0;
+        u32 mflimit=slen-12,matchlimit=slen-5;
+        tab[cache_lz4_hash(cache_rd32(src))]=0;
+        u32 ip=1;
+        for(;;){
+            u32 ref,step=1,search=1u<<6;
+            for(;;){
+                if(ip>=mflimit) goto tail;
+                u32 v=cache_rd32(src+ip);
+                u32 h=cache_lz4_hash(v);
+                ref=tab[h];
+                tab[h]=ip;
+                if(ip>ref && ip-ref<=65535 && cache_rd32(src+ref)==v) break;
+                if(step>mflimit-ip) goto tail;
+                ip+=step;
+                step=(search++)>>6;
+            }
+            while(ip>anchor && ref>0 && src[ip-1]==src[ref-1]){ ip--; ref--; }
+            u32 lit=ip-anchor;
+            u32 ml=4;
+            while(ip+ml+8<=matchlimit){
+                u64 a,b;
+                memcpy(&a,src+ref+ml,8);
+                memcpy(&b,src+ip+ml,8);
+                if(a!=b){ ml+=(u32)__builtin_ctzll(a^b)>>3; goto matched; }
+                ml+=8;
+            }
+            while(ip+ml<matchlimit && src[ref+ml]==src[ip+ml]) ml++;
+        matched:;
+            u32 mc=ml-4;
+            u32 need=1+(lit>=15?(lit-15)/255+1:0)+lit+2+(mc>=15?(mc-15)/255+1:0);
+            if(need>cap-op){ free(tab); return 0; }
+            dst[op++]=(u8)(((lit>=15?15:lit)<<4)|(mc>=15?15:mc));
+            if(lit>=15) op=cache_lz4_emit_len(dst,op,lit-15);
+            if(lit){ memcpy(dst+op,src+anchor,lit); op+=lit; }
+            u32 off=ip-ref;
+            dst[op++]=(u8)off;
+            dst[op++]=(u8)(off>>8);
+            if(mc>=15) op=cache_lz4_emit_len(dst,op,mc-15);
+            ip+=ml;
+            anchor=ip;
+            if(ip>=mflimit) break;
+            tab[cache_lz4_hash(cache_rd32(src+ip-2))]=ip-2;
+        }
+    tail:
+        free(tab);
+    }
+    u32 lit=slen-anchor;
+    u32 need=1+(lit>=15?(lit-15)/255+1:0)+lit;
+    if(need>cap-op) return 0;
+    dst[op++]=(u8)((lit>=15?15:lit)<<4);
+    if(lit>=15) op=cache_lz4_emit_len(dst,op,lit-15);
+    if(lit){ memcpy(dst+op,src+anchor,lit); op+=lit; }
+    return op;
+}
+
+static int cache_lz4_decompress(const u8* src,u32 slen,u8* dst,u32 dlen){
+    u32 i=0,o=0;
+    while(i<slen){
+        u8 tok=src[i++];
+        u32 lit=tok>>4;
+        if(lit==15){
+            u8 b;
+            do{
+                if(i>=slen) return 0;
+                b=src[i++];
+                if(lit>dlen-o || b>(dlen-o)-lit) return 0;
+                lit+=b;
+            }while(b==255);
+        }
+        if(lit>slen-i || lit>dlen-o) return 0;
+        if(lit){ memcpy(dst+o,src+i,lit); i+=lit; o+=lit; }
+        if(i==slen) break;
+        if(slen-i<2) return 0;
+        u32 off=(u32)src[i]|((u32)src[i+1]<<8);
+        i+=2;
+        if(!off || off>o) return 0;
+        u32 m=(tok&15)+4;
+        if((tok&15)==15){
+            u8 b;
+            do{
+                if(i>=slen) return 0;
+                b=src[i++];
+                if(m>dlen-o || b>(dlen-o)-m) return 0;
+                m+=b;
+            }while(b==255);
+        }
+        if(m>dlen-o) return 0;
+        if(off>=m){
+            memcpy(dst+o,dst+o-off,m);
+            o+=m;
+        } else if(off==1){
+            memset(dst+o,dst[o-1],m);
+            o+=m;
+        } else {
+            u32 rep=off;
+            while(m){
+                u32 chunk=rep<m?rep:m;
+                memcpy(dst+o,dst+o-rep,chunk);
+                o+=chunk;
+                m-=chunk;
+                if(rep<=(1u<<16)) rep<<=1;
+            }
+        }
+    }
+    return o==dlen;
+}
+
 /* SHA-256 of the compressed payload also detects a torn/corrupt cache before
    any of its pixels reach the game. The original decoder is always available. */
 static int cache_load(const wchar_t* path,u8* pixels,DWORD bytes){
@@ -88,14 +218,8 @@ static int cache_load(const wchar_t* path,u8* pixels,DWORD bytes){
     if(len>32 && (unsigned long)len-32<=bytes && fread(saved,1,32,f)==32){
         DWORD n=(DWORD)len-32;
         u8* packed=malloc(n);
-        if(packed && fread(packed,1,n,f)==n && cache_hash(packed,n,actual) && !memcmp(saved,actual,32)){
-            DECOMPRESSOR_HANDLE h;
-            if(CreateDecompressor(COMPRESS_ALGORITHM_XPRESS,NULL,&h)){
-                SIZE_T wrote=0;
-                ok=Decompress(h,packed,n,pixels,bytes,&wrote) && wrote==bytes;
-                CloseDecompressor(h);
-            }
-        }
+        if(packed && fread(packed,1,n,f)==n && cache_hash(packed,n,actual) && !memcmp(saved,actual,32))
+            ok=cache_lz4_decompress(packed,n,pixels,bytes);
         free(packed);
     }
     fclose(f);
@@ -103,11 +227,10 @@ static int cache_load(const wchar_t* path,u8* pixels,DWORD bytes){
 }
 
 static void cache_store(const wchar_t* path,const u8* pixels,DWORD bytes){
-    COMPRESSOR_HANDLE h;
-    if(!CreateCompressor(COMPRESS_ALGORITHM_XPRESS,NULL,&h)) return;
-    SIZE_T n=0; u8 digest[32];
     u8* packed=malloc(bytes);
-    if(packed && Compress(h,(void*)pixels,bytes,packed,bytes,&n) && n && cache_hash(packed,(DWORD)n,digest)){
+    u32 n=packed?cache_lz4_compress(pixels,bytes,packed,bytes):0;
+    u8 digest[32];
+    if(n && cache_hash(packed,n,digest)){
         wchar_t tmp[MAX_PATH];
         if(GetTempFileNameW(cache_dir,L"img",0,tmp)){
             FILE* f=_wfopen(tmp,L"wb");
@@ -118,7 +241,7 @@ static void cache_store(const wchar_t* path,const u8* pixels,DWORD bytes){
             DeleteFileW(tmp);
         }
     }
-    free(packed); CloseCompressor(h);
+    free(packed);
 }
 
 static u32 boot_be32(const u8* p){
@@ -153,7 +276,7 @@ __declspec(dllexport) void tantei_boot_decode(CPU* c,GuestFn decode,u64 entry,un
     if(!cache_sha || !cache_hash(input,(DWORD)size,hash)) goto original;
     wchar_t path[MAX_PATH],hex[65];
     for(int i=0;i<32;i++) swprintf(hex+2*i,3,L"%02x",(unsigned)hash[i]);
-    if(swprintf(path,MAX_PATH,L"%ls\\v1-%u-%x-%x-%ls",cache_dir,codec,(u32)layout,(u32)bytes,hex)<0) goto original;
+    if(swprintf(path,MAX_PATH,L"%ls\\v2-%u-%x-%x-%ls",cache_dir,codec,(u32)layout,(u32)bytes,hex)<0) goto original;
     u8* pixels=c->mem+dst;
     if(cache_load(path,pixels,(DWORD)bytes)){
         InterlockedIncrement(&boot_hits);

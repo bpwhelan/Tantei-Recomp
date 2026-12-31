@@ -1,8 +1,9 @@
 use crate::{
     library::{Library, copy_tree},
     runtime_edits::{
-        AUDIO_EDITS, AUDOUT_CALL_EDITS, AUDOUT_MIX_EDITS, ICON_EDITS, INPUT_EDITS, LANGUAGE_EDITS,
-        MESSAGE_EDITS, VIDEO_EDITS,
+        AUDIO_EDITS, AUDOUT_CALL_EDITS, AUDOUT_MIX_EDITS, GL_READBACK_EDITS, ICON_EDITS,
+        INPUT_EDITS, KEYBOARD_EDITS, KEYBOARD_WINDOW_EDITS, LANGUAGE_EDITS, MESSAGE_EDITS,
+        VIDEO_EDITS, VK_READBACK_EDITS,
     },
 };
 use anyhow::{Context, Result, ensure};
@@ -16,6 +17,29 @@ use std::{
 };
 
 pub type Log<'a> = &'a dyn Fn(&str);
+const RUNTIME_HEADERS: &[(&str, &[u8])] = &[
+    ("tantei_input.h", include_bytes!("../native/tantei_input.h")),
+    (
+        "tantei_furigana.h",
+        include_bytes!("../native/tantei_furigana.h"),
+    ),
+    (
+        "tantei_startup.h",
+        include_bytes!("../native/tantei_startup.h"),
+    ),
+    (
+        "tantei_keyboard.h",
+        include_bytes!("../native/tantei_keyboard.h"),
+    ),
+    (
+        "tantei_gl_readback.h",
+        include_bytes!("../native/tantei_gl_readback.h"),
+    ),
+    (
+        "tantei_vk_readback.h",
+        include_bytes!("../native/tantei_vk_readback.h"),
+    ),
+];
 const FSR_SOURCES: &[(&str, &[u8])] = &[
     ("build.py", include_bytes!("../native/fsr/build.py")),
     ("present.comp", include_bytes!("../native/fsr/present.comp")),
@@ -186,16 +210,9 @@ pub fn compiler(lib: &Library, log: Log) -> Result<Compiler> {
 
 pub fn runtime_fingerprint() -> String {
     let mut h = Sha256::new();
-    for bytes in [
-        include_bytes!("tools.rs").as_slice(),
-        include_bytes!("runtime_edits.rs").as_slice(),
-        include_bytes!("../native/tantei_input.h").as_slice(),
-        include_bytes!("../native/tantei_furigana.h").as_slice(),
-        include_bytes!("../native/tantei_startup.h").as_slice(),
-    ] {
-        h.update(bytes);
-    }
-    for (_, bytes) in FSR_SOURCES {
+    h.update(include_bytes!("tools.rs"));
+    h.update(include_bytes!("runtime_edits.rs"));
+    for (_, bytes) in RUNTIME_HEADERS.iter().chain(FSR_SOURCES) {
         h.update(bytes);
     }
     format!("{:x}", h.finalize())
@@ -227,20 +244,17 @@ fn build_runtime(
     let stage = tempfile::tempdir_in(cache)?;
     let src = stage.path().join("runtime");
     copy_tree(&tool.join("runtime"), &src)?;
-    fs::write(
-        src.join("tantei_input.h"),
-        include_bytes!("../native/tantei_input.h"),
-    )?;
+    for (name, bytes) in RUNTIME_HEADERS {
+        fs::write(src.join(name), bytes)?;
+    }
     patch(&src.join("backend_win32.c"), INPUT_EDITS)?;
     patch(&src.join("backend_win32.c"), ICON_EDITS)?;
     patch(&src.join("audio.c"), AUDIO_EDITS)?;
     patch(&src.join("audio.c"), AUDOUT_MIX_EDITS)?;
     patch(&src.join("vp9video.inc"), VIDEO_EDITS)?;
-    fs::write(
-        src.join("tantei_furigana.h"),
-        include_bytes!("../native/tantei_furigana.h"),
-    )?;
     patch(&src.join("svc_fs.c"), MESSAGE_EDITS)?;
+    patch(&src.join("svc_core.c"), KEYBOARD_EDITS)?;
+    patch(&src.join("plat.c"), KEYBOARD_WINDOW_EDITS)?;
     patch(&src.join("svc_core.c"), LANGUAGE_EDITS)?;
     patch(&src.join("svc_core.c"), AUDOUT_CALL_EDITS)?;
     let fsr_dir = stage.path().join("fsr");
@@ -248,6 +262,10 @@ fn build_runtime(
     for (name, bytes) in FSR_SOURCES {
         fs::write(fsr_dir.join(name), bytes)?;
     }
+    patch(
+        &src.join("snxvk/src/nx/gpu/vk/renderer.c"),
+        VK_READBACK_EDITS,
+    )?;
     patch(
         &src.join("snxvk/src/nx/gpu/vk/renderer.c"),
         &[
@@ -334,10 +352,6 @@ fn build_runtime(
         .arg(cache.with_file_name("tantei-fsr-sdk"))
         .arg(cc);
     run(fsr, log)?;
-    fs::write(
-        src.join("tantei_startup.h"),
-        include_bytes!("../native/tantei_startup.h"),
-    )?;
     patch(
         &src.join("main.c"),
         &[
@@ -376,6 +390,7 @@ fn build_runtime(
             "if(active && !a->logged){ extern void tantei_boot_finish(void); tantei_boot_finish(); a->logged=1;",
         )],
     )?;
+    patch(&src.join("gpu_gl.c"), GL_READBACK_EDITS)?;
     patch(
         &src.join("gpu_gl.c"),
         &[(
@@ -398,10 +413,7 @@ fn build_runtime(
     patch(
         &stage.path().join("switchrecomp.py"),
         &[
-            (
-                "'-lgdi32', '-lwinmm'",
-                "'-lbcrypt', '-lcabinet', '-lgdi32', '-lwinmm'",
-            ),
+            ("'-lgdi32', '-lwinmm'", "'-lbcrypt', '-lgdi32', '-lwinmm'"),
             (
                 "if snxvk: cmd += ['-DSWR_HAVE_SNXVK', snxvk]",
                 "if snxvk: cmd += ['-DSWR_HAVE_SNXVK', os.path.join(RT, 'tantei_present.o'), snxvk]",

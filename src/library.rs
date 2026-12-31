@@ -75,7 +75,7 @@ impl Profile {
             Self::Desktop => (
                 "desktop",
                 "Mouse and keyboard",
-                "Click or Enter confirms. Right-click goes back. Scroll to select. Middle-drag moves the investigation cursor.",
+                "Point at a choice or move the magnifier, then click to select. Right-click goes back. Scroll or use arrows to navigate.",
             ),
             Self::Touch => (
                 "touch",

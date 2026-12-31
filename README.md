@@ -15,7 +15,7 @@ A native Windows (x64) Rust and egui launcher and local static recompilation fro
 - **Vulkan 1.3 with AMD FSR 1 upscaling:** Defaults to Vulkan (with OpenGL 4.3 fallback) in docked mode, preventing brief full-screen artwork flashes during dialogue and upscaling cleanly with AMD FidelityFX Super Resolution 1 (EASU + RCAS).
 - **Faster startup:** Uncaps loading frames until the first video or audio playback on supported base builds and caches decoded startup artwork locally in `startup-cache` without modifying original game files.
 - **Runtime audio & video fixes:** Mixes movie audio (`audout`) separately from game BGM/SFX (`audren`) to prevent video stalls, raises the VP9 indexing cap for Emio's finale anime, and fixes active voice handling and Chinese language tags (`zh-Hans` / `zh-Hant`).
-- **Desktop, touch, and controller profiles:** Built-in mouse-and-keyboard controls, touchscreen emulation, and XInput gamepad support.
+- **Point-and-click controls** let you aim the magnifier and select choices with the mouse. Keyboard, touchscreen emulation, and XInput gamepads are also supported.
 - **Japanese reading aids:** Automatic language detection from your game files, an in-memory **Show furigana** toggle for *The Missing Heir* and *The Girl Who Stands Behind*, and optional live UTF-8 dialogue streaming over WebSocket (`ws://127.0.0.1:6677/`).
 
 ## Supported titles
@@ -68,17 +68,24 @@ A decrypted dump may live on another drive; Tantei verifies the program identity
 
 In portable builds, Tantei keeps built games, settings, and saves in `games/<title>`, extracted dumps in `dumps`, and downloaded build tools in `tools` beside `Tantei.exe`. In a source checkout, those folders live under `build/`. Each game's folder contains its executable, local code DLL, data folder, build log, and most recent runtime log.
 
+### Updating an existing installation
+
+The new controls need a rebuilt game executable and code DLL. Rebuilding keeps your saves. It cannot restore missing letters in a name already saved.
+
+- **RecompLauncher** runs Easy Setup again before you play an updated game. Keep your original inputs available and let the build finish.
+- **Portable ZIP users** should close the games, extract the update over the existing launcher, then run `.\Tantei.cmd --game emio recompile` from the launcher folder. Run it once for each installed game, substituting `missing-heir` or `girl-who-stands-behind` for the other titles. This reuses the remembered dump.
+
 ## Controls
 
 During play, **Esc** asks whether to quit (defaulting to **No** to protect unsaved progress) and **F11** toggles fullscreen.
 
 | Control profile | Input |
 | --- | --- |
-| **Mouse and keyboard** | Left-click, Enter, X, or Space confirms or advances dialogue. Right-click, Backspace, or Z goes back. Scroll wheel or arrow keys navigate. Hold middle-click and drag to steer the left stick during searches. Tab opens the Switch `+` menu. |
+| **Mouse and keyboard** | Move the mouse to aim the magnifier or highlight a choice. Left-click to select or advance dialogue. Enter, X, or Space also confirms. Right-click, Backspace, or Z goes back. Scroll or use the arrow keys to navigate. Tab opens the Switch `+` menu. |
 | **Mouse as touchscreen** | Left-click and drag send handheld touch coordinates to the game (where supported by the screen). Desktop keyboard controls and right-click remain available. |
 | **Controller and classic keys** | XInput uses Switch button positions (Xbox B = Switch A). X or Space confirms, Z goes back, arrows navigate, WASD moves the left stick, Enter is `+`, and Backspace is `−`. |
 
-An XInput controller also works alongside the desktop profiles. In the default mouse profile, clicking confirms the currently highlighted selection—use the wheel or arrow keys to highlight another option first.
+Point-and-click works on the supported base builds in searches, investigation menus, title and pause menus, save slots, and confirmation prompts. On other screens or unrecognized builds, a click confirms the current selection. Leave **Right stick** set to **I J K L keys** in F1 to keep the pointer free. WASD, middle-drag, and XInput controllers still work alongside the mouse.
 
 ## Graphics, language & furigana
 
